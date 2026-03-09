@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Reveal Game</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a12;
+    --surface: #12121e;
+    --card: #1a1a2e;
+    --accent: #e8f4f8;
+    --neon: #00d4ff;
+    --neon2: #ff6bff;
+    --neon3: #fffb00;
+    --correct: #00ff9d;
+    --wrong: #ff4444;
+    --text: #e8eaf6;
+    --muted: #555577;
+    --border: rgba(0,212,255,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Noto Sans JP', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+    color: var(--text);
+  }
+
+  /* Animated background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(ellipse at 30% 20%, rgba(0,212,255,0.05) 0%, transparent 50%),
+                radial-gradient(ellipse at 70% 80%, rgba(255,107,255,0.05) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 720px;
+    padding: 24px 16px 40px;
+  }
+
+  /* Header */
+  header {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+
+  .title {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(1.4rem, 4vw, 2rem);
+    font-weight: 700;
+    color: var(--neon);
+    text-shadow: 0 0 20px rgba(0,212,255,0.6), 0 0 40px rgba(0,212,255,0.3);
+    letter-spacing: 2px;
+    animation: flicker 4s infinite;
+  }
+
+  @keyframes flicker {
+    0%,96%,100% { opacity: 1; }
+    97% { opacity: 0.7; }
+    98% { opacity: 1; }
+    99% { opacity: 0.85; }
+  }
+
+  .subtitle {
+    margin-top: 6px;
+    font-size: 0.8rem;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  /* Stats bar */
+  .stats {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+
+  .stat-chip {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    transition: all 0.3s;
+  }
+
+  .stat-chip span {
+    color: var(--neon);
+    font-weight: 700;
+  }
+
+  .stat-chip.score-chip span { color: var(--neon3); }
+  .stat-chip.streak-chip span { color: var(--neon2); }
+
+  /* Progress bar */
+  .progress-wrap {
+    background: var(--surface);
+    border-radius: 4px;
+    height: 4px;
+    margin-bottom: 28px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--neon), var(--neon2));
+    border-radius: 4px;
+    transition: width 0.5s ease;
+    box-shadow: 0 0 8px rgba(0,212,255,0.6);
+  }
+
+  /* Main game card */
+  .game-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px 24px;
+    margin-bottom: 20px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+
+  .game-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--neon), transparent);
+    opacity: 0.6;
+  }
+
+  /* Word display area */
+  .word-display {
+    min-height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .word-text {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(2rem, 8vw, 3.5rem);
+    font-weight: 700;
+    letter-spacing: 4px;
+    text-align: center;
+    line-height: 1.2;
+    transition: all 0.3s;
+    position: relative;
+    word-break: break-all;
+  }
+
+  .word-text .char-group {
+    display: inline-block;
+    position: relative;
+  }
+
+  .word-text .revealed {
+    color: var(--neon);
+    text-shadow: 0 0 15px rgba(0,212,255,0.8);
+  }
+
+  .word-text .hidden-block {
+    display: inline-block;
+    background: var(--muted);
+    border-radius: 3px;
+    color: transparent;
+    box-shadow: 0 0 0 1px rgba(0,212,255,0.2);
+    user-select: none;
+    min-width: 0.6em;
+    transition: all 0.25s ease;
+  }
+
+  .word-text .hidden-block.just-revealed {
+    animation: reveal-pop 0.3s ease forwards;
+  }
+
+  @keyframes reveal-pop {
+    0% { transform: scaleY(0.3); background: var(--neon); }
+    60% { transform: scaleY(1.1); }
+    100% { transform: scaleY(1); background: transparent; color: var(--neon); }
+  }
+
+  .word-hint {
+    font-size: 0.85rem;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 1px;
+  }
+
+  /* Reveal button */
+  .reveal-btn {
+    width: 100%;
+    padding: 16px;
+    background: transparent;
+    border: 2px solid var(--neon);
+    border-radius: 10px;
+    color: var(--neon);
+    font-family: 'Space Mono', monospace;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+    text-transform: uppercase;
+  }
+
+  .reveal-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--neon);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .reveal-btn:hover::before { opacity: 0.1; }
+  .reveal-btn:hover {
+    box-shadow: 0 0 20px rgba(0,212,255,0.4);
+    transform: translateY(-1px);
+  }
+  .reveal-btn:active { transform: translateY(0); }
+
+  .reveal-btn:disabled {
+    border-color: var(--muted);
+    color: var(--muted);
+    cursor: default;
+  }
+  .reveal-btn:disabled:hover { box-shadow: none; transform: none; }
+
+  /* Answer buttons */
+  .answer-section {
+    margin-top: 20px;
+    animation: fadeUp 0.3s ease;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .answer-label {
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+
+  .answer-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .answer-btn {
+    padding: 14px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+    line-height: 1.4;
+  }
+
+  .answer-btn:hover {
+    border-color: var(--neon);
+    background: rgba(0,212,255,0.08);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+
+  .answer-btn.correct {
+    border-color: var(--correct);
+    background: rgba(0,255,157,0.12);
+    color: var(--correct);
+    text-shadow: 0 0 8px rgba(0,255,157,0.5);
+    animation: correct-pulse 0.5s ease;
+  }
+
+  .answer-btn.wrong {
+    border-color: var(--wrong);
+    background: rgba(255,68,68,0.1);
+    color: var(--wrong);
+    animation: shake 0.4s ease;
+  }
+
+  .answer-btn.disabled {
+    pointer-events: none;
+    opacity: 0.4;
+  }
+
+  @keyframes correct-pulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.04); box-shadow: 0 0 20px rgba(0,255,157,0.5); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+
+  /* Feedback */
+  .feedback {
+    text-align: center;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.9rem;
+    margin-top: 16px;
+    min-height: 24px;
+    transition: all 0.3s;
+  }
+
+  .feedback.show-correct { color: var(--correct); text-shadow: 0 0 10px rgba(0,255,157,0.5); }
+  .feedback.show-wrong { color: var(--wrong); }
+
+  /* Next button */
+  .next-btn {
+    width: 100%;
+    padding: 16px;
+    background: linear-gradient(135deg, rgba(0,212,255,0.15), rgba(255,107,255,0.1));
+    border: 1px solid rgba(0,212,255,0.4);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.25s;
+    text-transform: uppercase;
+    margin-top: 16px;
+    animation: fadeUp 0.3s ease;
+  }
+
+  .next-btn:hover {
+    background: linear-gradient(135deg, rgba(0,212,255,0.25), rgba(255,107,255,0.15));
+    transform: translateY(-1px);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+  }
+
+  /* Result screen */
+  .result-screen {
+    text-align: center;
+    padding: 20px 0;
+    animation: fadeUp 0.5s ease;
+  }
+
+  .result-emoji {
+    font-size: 4rem;
+    margin-bottom: 16px;
+    display: block;
+  }
+
+  .result-score {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(2.5rem, 8vw, 4rem);
+    font-weight: 700;
+    color: var(--neon3);
+    text-shadow: 0 0 20px rgba(255,251,0,0.5);
+  }
+
+  .result-msg {
+    color: var(--muted);
+    margin: 12px 0 28px;
+    font-size: 0.9rem;
+  }
+
+  .restart-btn {
+    display: inline-block;
+    padding: 14px 40px;
+    background: transparent;
+    border: 2px solid var(--neon3);
+    border-radius: 10px;
+    color: var(--neon3);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+
+  .restart-btn:hover {
+    background: rgba(255,251,0,0.1);
+    box-shadow: 0 0 20px rgba(255,251,0,0.3);
+    transform: translateY(-2px);
+  }
+
+  /* Reveal counter indicator */
+  .reveal-counter {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+
+  .reveal-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: all 0.3s;
+  }
+
+  .reveal-dot.active {
+    background: var(--neon);
+    box-shadow: 0 0 6px var(--neon);
+  }
+
+  .reveal-dot.answered-correct { background: var(--correct); }
+  .reveal-dot.answered-wrong { background: var(--wrong); }
+
+  /* Word number indicator */
+  .word-num {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-align: center;
+    margin-bottom: 16px;
+    letter-spacing: 2px;
+  }
+
+  /* Password screen */
+  #passwordScreen {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  #passwordScreen::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  .pw-card {
+    position: relative;
+    z-index: 1;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 40px 32px;
+    width: 90%;
+    max-width: 400px;
+    text-align: center;
+    box-shadow: 0 0 60px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+
+  .pw-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--neon2), transparent);
+    border-radius: 16px 16px 0 0;
+  }
+
+  .pw-icon {
+    font-size: 2.5rem;
+    margin-bottom: 16px;
+    display: block;
+    animation: float 3s ease-in-out infinite;
+  }
+
+  @keyframes float {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+
+  .pw-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 1rem;
+    color: var(--neon2);
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+    text-shadow: 0 0 15px rgba(255,107,255,0.5);
+  }
+
+  .pw-subtitle {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-bottom: 28px;
+    letter-spacing: 0.5px;
+  }
+
+  .pw-input {
+    width: 100%;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 1.1rem;
+    text-align: center;
+    letter-spacing: 4px;
+    outline: none;
+    transition: all 0.25s;
+    margin-bottom: 14px;
+  }
+
+  .pw-input:focus {
+    border-color: var(--neon2);
+    box-shadow: 0 0 15px rgba(255,107,255,0.25);
+  }
+
+  .pw-input.error {
+    border-color: var(--wrong);
+    animation: shake 0.4s ease;
+  }
+
+  .pw-btn {
+    width: 100%;
+    padding: 14px;
+    background: transparent;
+    border: 2px solid var(--neon2);
+    border-radius: 10px;
+    color: var(--neon2);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .pw-btn:hover {
+    background: rgba(255,107,255,0.1);
+    box-shadow: 0 0 20px rgba(255,107,255,0.3);
+    transform: translateY(-1px);
+  }
+
+  .pw-error {
+    font-size: 0.78rem;
+    color: var(--wrong);
+    margin-top: 12px;
+    min-height: 18px;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .pw-hint {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 20px;
+    letter-spacing: 0.5px;
+  }
+
+  #mainApp { display: none; }
+</style>
+</head>
+<body>
+<!-- Password Screen -->
+<div id="passwordScreen">
+  <div class="pw-card">
+    <span class="pw-icon">🔐</span>
+    <div class="pw-title">// ACCESS CODE //</div>
+    <div class="pw-subtitle">合言葉をひらがなで入力してください</div>
+    <input
+      class="pw-input"
+      id="pwInput"
+      type="text"
+      placeholder="ひらがなで入力"
+      autocomplete="off"
+      onkeydown="if(event.key==='Enter')checkPassword()"
+    />
+    <button class="pw-btn" onclick="checkPassword()">▶ 入る</button>
+    <div class="pw-error" id="pwError"></div>
+    <div class="pw-hint">※ひらがなで正しく入力してください</div>
+  </div>
+</div>
+
+<!-- Main App -->
+<div id="mainApp">
+<div class="container">
+  <header>
+    <div class="title">// WORD_REVEAL //</div>
+    <div class="subtitle">単語を少しずつ解読せよ</div>
+  </header>
+
+  <div class="stats">
+    <div class="stat-chip">問題 <span id="qnum">1</span> / <span id="qtotal">30</span></div>
+    <div class="stat-chip score-chip">スコア <span id="score">0</span></div>
+    <div class="stat-chip streak-chip">連続正解 <span id="streak">0</span>🔥</div>
+  </div>
+
+  <div class="progress-wrap">
+    <div class="progress-bar" id="progressBar" style="width:0%"></div>
+  </div>
+
+  <div class="game-card" id="gameCard">
+    <div class="word-num" id="wordNum">WORD 01</div>
+
+    <div class="reveal-counter" id="revealCounter"></div>
+
+    <div class="word-display">
+      <div class="word-text" id="wordDisplay"></div>
+      <div class="word-hint" id="wordHint"></div>
+    </div>
+
+    <button class="reveal-btn" id="revealBtn" onclick="revealMore()">
+      ▶ もう少し見る
+    </button>
+
+    <div class="answer-section" id="answerSection" style="display:none">
+      <div class="answer-label">意味を選べ</div>
+      <div class="answer-grid" id="answerGrid"></div>
+    </div>
+
+    <div class="feedback" id="feedback"></div>
+
+    <button class="next-btn" id="nextBtn" style="display:none" onclick="nextWord()">
+      次の単語へ →
+    </button>
+  </div>
+</div>
+</div><!-- /mainApp -->
+
+<script>
+const words = [
+  { word: "invent", meaning: "発明する・考案する", alt: ["発明する・考案する", "見つける", "建てる", "送る"] },
+  { word: "invented", meaning: "発明した", alt: ["発明した", "捨てた", "忘れた", "壊した"] },
+  { word: "How's it going?", meaning: "調子はどう？", alt: ["調子はどう？", "どこへ行くの？", "何をしてるの？", "いつ来るの？"] },
+  { word: "pretty good", meaning: "まあまあ良い", alt: ["まあまあ良い", "とても悪い", "少し疲れた", "すごく忙しい"] },
+  { word: "bought", meaning: "買った（buyの過去形）", alt: ["買った（buyの過去形）", "持ってきた", "売った", "借りた"] },
+  { word: "found", meaning: "見つけた（findの過去形）", alt: ["見つけた（findの過去形）", "失った", "忘れた", "作った"] },
+  { word: "find out", meaning: "知る・わかる・調べる", alt: ["知る・わかる・調べる", "見つけて出る", "探しに行く", "指摘する"] },
+  { word: "of course", meaning: "もちろん", alt: ["もちろん", "もしかして", "残念ながら", "それとも"] },
+  { word: "at one time", meaning: "かつて・以前は", alt: ["かつて・以前は", "同時に", "一度だけ", "ある瞬間"] },
+  { word: "rise", meaning: "上がる・昇る", alt: ["上がる・昇る", "下がる", "止まる", "向く"] },
+  { word: "until", meaning: "〜まで（ずっと）", alt: ["〜まで（ずっと）", "〜から", "〜の間に", "〜のために"] },
+  { word: "go down", meaning: "下がる・沈む", alt: ["下がる・沈む", "外出する", "上がる", "止まる"] },
+  { word: "all day", meaning: "一日中", alt: ["一日中", "毎日", "早朝から", "夜通し"] },
+  { word: "relax", meaning: "くつろぐ・リラックスする", alt: ["くつろぐ・リラックスする", "走る", "働く", "起きる"] },
+  { word: "relaxed", meaning: "リラックスした", alt: ["リラックスした", "疲れた", "興奮した", "驚いた"] },
+  { word: "also", meaning: "〜も・また", alt: ["〜も・また", "しかし", "それなのに", "なぜなら"] },
+  { word: "beat", meaning: "打つ・勝つ・打ち負かす", alt: ["打つ・勝つ・打ち負かす", "食べる", "休む", "泳ぐ"] },
+  { word: "beats", meaning: "打つ・勝つ（三人称単数）", alt: ["打つ・勝つ（三人称単数）", "歌う", "飛ぶ", "泣く"] },
+  { word: "last", meaning: "続く・最後の", alt: ["続く・最後の", "始まる・最初の", "大きい", "速い"] },
+  { word: "a lot", meaning: "たくさん・とても", alt: ["たくさん・とても", "少し", "時々", "めったに"] },
+  { word: "read", meaning: "読んだ（readの過去形）", alt: ["読んだ（readの過去形）", "書いた", "話した", "見た"] },
+  { word: "took", meaning: "取った（takeの過去形）", alt: ["取った（takeの過去形）", "置いた", "あげた", "壊した"] },
+  { word: "ago", meaning: "〜前（時間）", alt: ["〜前（時間）", "〜後", "〜以来", "〜まで"] },
+  { word: "anywhere", meaning: "どこへでも・どこにも", alt: ["どこへでも・どこにも", "いつでも", "誰でも", "何でも"] },
+  { word: "last night", meaning: "昨夜", alt: ["昨夜", "先週", "先月", "昨日の朝"] },
+  { word: "have a good time", meaning: "楽しい時を過ごす", alt: ["楽しい時を過ごす", "良い時計を持つ", "早く終わる", "良い成績をとる"] },
+  { word: "Why don't we ~?", meaning: "〜しませんか？（提案）", alt: ["〜しませんか？（提案）", "なぜ私たちは〜しないの？", "〜してはいけない", "〜したほうがいい"] },
+  { word: "listen to ~", meaning: "〜を聞く・聴く", alt: ["〜を聞く・聴く", "〜を見る", "〜を触る", "〜を読む"] },
+  { word: "in front of ~", meaning: "〜の前に", alt: ["〜の前に", "〜の後ろに", "〜の中に", "〜の上に"] },
+  { word: "important", meaning: "重要な・大切な", alt: ["重要な・大切な", "簡単な", "小さな", "古い"] },
+  { word: "expensive", meaning: "高価な・値段が高い", alt: ["高価な・値段が高い", "安い", "大きい", "重い"] },
+  { word: "terrible", meaning: "ひどい・恐ろしい", alt: ["ひどい・恐ろしい", "すばらしい", "普通の", "静かな"] },
+  { word: "sound", meaning: "〜に聞こえる・音", alt: ["〜に聞こえる・音", "見える・景色", "感じる・感覚", "匂う・においがする"] },
+  { word: "enough", meaning: "十分な・十分に", alt: ["十分な・十分に", "少なすぎる", "多すぎる", "ちょうど半分"] },
+  { word: "bad", meaning: "悪い・ひどい", alt: ["悪い・ひどい", "良い", "速い", "高い"] },
+];
+
+// Password
+const PASSWORD = 'らうち';
+
+function checkPassword() {
+  const input = document.getElementById('pwInput').value.trim();
+  const errEl = document.getElementById('pwError');
+  const inputEl = document.getElementById('pwInput');
+
+  if (input === PASSWORD) {
+    document.getElementById('passwordScreen').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+    initGame();
+  } else {
+    errEl.textContent = '✗ 合言葉が違います。もう一度試してください。';
+    inputEl.classList.add('error');
+    inputEl.value = '';
+    setTimeout(() => {
+      inputEl.classList.remove('error');
+      errEl.textContent = '';
+    }, 1800);
+  }
+}
+
+// Game
+
+let revealStep = 0, totalSteps = 0, answered = false;
+let results = []; // track correct/wrong per word
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function initGame() {
+  shuffled = shuffle(words);
+  current = 0; score = 0; streak = 0; results = [];
+  document.getElementById('score').textContent = 0;
+  document.getElementById('streak').textContent = 0;
+  document.getElementById('qtotal').textContent = shuffled.length;
+  loadWord();
+}
+
+function getRevealSteps(word) {
+  const len = word.length;
+  if (len <= 3) return [1, len];
+  if (len <= 5) return [1, Math.ceil(len * 0.5), len];
+  if (len <= 9) return [1, Math.ceil(len * 0.3), Math.ceil(len * 0.6), len];
+  return [1, Math.ceil(len * 0.2), Math.ceil(len * 0.4), Math.ceil(len * 0.65), len];
+}
+
+function loadWord() {
+  if (current >= shuffled.length) { showResult(); return; }
+
+  const w = shuffled[current];
+  revealStep = 0;
+  answered = false;
+
+  const steps = getRevealSteps(w.word);
+  totalSteps = steps.length;
+
+  document.getElementById('qnum').textContent = current + 1;
+  document.getElementById('wordNum').textContent = `WORD ${String(current + 1).padStart(2, '0')}`;
+  document.getElementById('progressBar').style.width = (current / shuffled.length * 100) + '%';
+
+  // Reveal counter dots
+  const rc = document.getElementById('revealCounter');
+  rc.innerHTML = '';
+  for (let i = 0; i < totalSteps; i++) {
+    const d = document.createElement('div');
+    d.className = 'reveal-dot';
+    d.id = `dot-${i}`;
+    rc.appendChild(d);
+  }
+
+  document.getElementById('wordHint').textContent = `${w.word.length}文字`;
+  document.getElementById('answerSection').style.display = 'none';
+  document.getElementById('feedback').textContent = '';
+  document.getElementById('feedback').className = 'feedback';
+  document.getElementById('nextBtn').style.display = 'none';
+  document.getElementById('revealBtn').disabled = false;
+  document.getElementById('revealBtn').textContent = '▶ もう少し見る';
+
+  renderWord(0);
+}
+
+function renderWord(revealCount) {
+  const w = shuffled[current].word;
+  const display = document.getElementById('wordDisplay');
+  display.innerHTML = '';
+
+  for (let i = 0; i < w.length; i++) {
+    const span = document.createElement('span');
+    if (w[i] === ' ') {
+      span.innerHTML = '&nbsp;';
+      span.style.display = 'inline-block';
+      span.style.width = '0.4em';
+    } else if (i < revealCount) {
+      span.className = 'revealed';
+      span.textContent = w[i];
+    } else {
+      span.className = 'hidden-block';
+      span.textContent = w[i];
+    }
+    display.appendChild(span);
+  }
+}
+
+function revealMore() {
+  const w = shuffled[current];
+  const steps = getRevealSteps(w.word);
+  revealStep++;
+
+  // Activate dot
+  document.getElementById(`dot-${revealStep - 1}`).classList.add('active');
+
+  const revealCount = steps[revealStep - 1];
+  renderWord(revealCount);
+
+  // Animate newly revealed chars
+  const display = document.getElementById('wordDisplay');
+  const spans = display.querySelectorAll('.revealed');
+  spans.forEach((s, i) => {
+    if (i >= (revealStep > 1 ? steps[revealStep - 2] : 0) && i < revealCount) {
+      s.classList.add('just-revealed');
+    }
+  });
+
+  if (revealStep >= totalSteps) {
+    // Fully revealed – show answer choices
+    document.getElementById('revealBtn').disabled = true;
+    showAnswerChoices();
+  }
+}
+
+function showAnswerChoices() {
+  const w = shuffled[current];
+  const section = document.getElementById('answerSection');
+  section.style.display = 'block';
+
+  const grid = document.getElementById('answerGrid');
+  grid.innerHTML = '';
+
+  // Shuffle answer options
+  const options = shuffle(w.alt);
+  options.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'answer-btn';
+    btn.textContent = opt;
+    btn.onclick = () => checkAnswer(opt, w.meaning, btn);
+    grid.appendChild(btn);
+  });
+}
+
+function checkAnswer(chosen, correct, btn) {
+  if (answered) return;
+  answered = true;
+
+  const allBtns = document.querySelectorAll('.answer-btn');
+  allBtns.forEach(b => b.classList.add('disabled'));
+
+  const fb = document.getElementById('feedback');
+
+  if (chosen === correct) {
+    btn.classList.add('correct');
+    score++;
+    streak++;
+    document.getElementById('score').textContent = score;
+    document.getElementById('streak').textContent = streak;
+    fb.textContent = '✓ 正解！';
+    fb.className = 'feedback show-correct';
+    results.push('correct');
+    updateDotResult('correct');
+  } else {
+    btn.classList.add('wrong');
+    streak = 0;
+    document.getElementById('streak').textContent = 0;
+    fb.textContent = `✗ 不正解。正解: ${correct}`;
+    fb.className = 'feedback show-wrong';
+    results.push('wrong');
+    updateDotResult('wrong');
+    // Highlight correct
+    allBtns.forEach(b => {
+      if (b.textContent === correct) b.classList.add('correct');
+    });
+  }
+
+  document.getElementById('nextBtn').style.display = 'block';
+}
+
+function updateDotResult(res) {
+  // Mark last active dot with result color
+  const dots = document.querySelectorAll('.reveal-dot.active');
+  dots.forEach(d => {
+    d.classList.remove('active');
+    d.classList.add(`answered-${res}`);
+  });
+}
+
+function nextWord() {
+  current++;
+  loadWord();
+}
+
+function showResult() {
+  document.getElementById('progressBar').style.width = '100%';
+  const pct = Math.round(score / shuffled.length * 100);
+
+  let emoji = '😐';
+  let msg = 'もう少し練習しよう！';
+  if (pct >= 90) { emoji = '🎉'; msg = '完璧！素晴らしい！'; }
+  else if (pct >= 70) { emoji = '😊'; msg = 'よくできました！'; }
+  else if (pct >= 50) { emoji = '🙂'; msg = 'いい調子！復習しよう。'; }
+
+  document.getElementById('gameCard').innerHTML = `
+    <div class="result-screen">
+      <span class="result-emoji">${emoji}</span>
+      <div class="result-score">${score} / ${shuffled.length}</div>
+      <div style="font-family:'Space Mono',monospace;color:var(--neon);font-size:1.4rem;margin-top:8px">${pct}%</div>
+      <div class="result-msg">${msg}</div>
+      <button class="restart-btn" onclick="initGame()">▶ もう一度挑戦</button>
+    </div>
+  `;
+}
+
+// initGame() is called after correct password entry
+</script>
+</body>
+</html>
